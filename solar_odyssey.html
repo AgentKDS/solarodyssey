@@ -45,6 +45,7 @@ const keys = {}, mouse = {x: 0, y: 0, down: false, sx: 0, sy: 0};
 let pressedOn = null;
 addEventListener("keydown", e => { skipCrawl(); keys[e.key.toLowerCase()] = true; if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright", "enter"].includes(e.key.toLowerCase())) e.preventDefault(); wake(); });
 addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+addEventListener("blur", () => { for (const k in keys) keys[k] = false; mouse.down = false; pressedOn = null; });   // switching windows: let go of every key so nothing gets stuck
 function setMouse(e) { const r = cv.getBoundingClientRect(); mouse.sx = (e.clientX - r.left) / r.width * W; mouse.sy = (e.clientY - r.top) / r.height * H; mouse.x = mouse.sx - W / 2; mouse.y = H / 2 - mouse.sy; }
 cv.addEventListener("mousemove", setMouse);
 cv.addEventListener("mousedown", e => { setMouse(e); mouse.down = true; skipCrawl(); wake(); pressedOn = overButton(); });
@@ -303,7 +304,7 @@ function updatePlay() {
     if (dist(p, player) < 26) {
       p.dead = true;
       if (p.kind === 1) { hp = Math.min(6, hp + 2); sfx("heart"); }
-      else if (p.kind === 2) { sfx("power"); setTimeout(() => { if (state === "play") { superStar = 450; invincible = true; musicVol = 0.05; if (music) music.volume = 0.05; if (starSnd) starSnd.pause(); starSnd = sfx("star"); } }, 200); }
+      else if (p.kind === 2) { sfx("power"); setTimeout(() => { if (state === "play") { superStar = 450; invincible = true; blink = 0; musicVol = 0.05; if (music) music.volume = 0.05; if (starSnd) starSnd.pause(); starSnd = sfx("star"); } }, 200); }
       else if (p.kind === 3) { sfx("power"); fastShooting = 15 * FPS; }
       else { sfx("hyper"); shells.push({sx: p.x - cam.x + W / 2, sy: H / 2 - (p.y - cam.y), x: p.x - cam.x, y: p.y - cam.y, size: 50, mom: 5, t: 0}); }
     }
@@ -313,8 +314,8 @@ function updatePlay() {
     s.size += s.mom; s.mom += 0.7; s.t++; s.x = s.sx - W / 2 + cam.x; s.y = cam.y - (s.sy - H / 2); }
 
   if (fastShooting > 0) fastShooting--;
-  if (superStar > 0) { if (--superStar === 0) { invincible = false; musicVol = 1; if (music) music.volume = 1; } }
-  else if (blink > 0 && --blink === 0) invincible = false;
+  if (superStar > 0) { if (--superStar === 0) { invincible = blink > 0; musicVol = 1; if (music) music.volume = 1; } }
+  if (blink > 0 && --blink === 0 && superStar === 0) invincible = false;   // the hit-blink keeps counting down during the star, so the ship never gets stuck invisible
   fakeScore += (score - fakeScore) / 3;
   for (const x of explosions) x.t++; for (const f of flashes) f.t++;
   bullets = bullets.filter(b => !b.dead); enemies = enemies.filter(e => !e.dead); powerups = powerups.filter(p => !p.dead);
@@ -753,7 +754,7 @@ function updateBullets() {
   b.bullets = b.bullets.filter(B => !B.dead);
 }
 function bossHit() {                                    // the "hit" broadcast
-  const sg = boss.sg; if (!sg.alive) return;
+  const sg = boss.sg; if (!sg.alive || !boss.cube.alive) return;   // once you are dead, shots still in the air can no longer win the fight
   bsfx("hit", 1, 1, "sg"); sg.hp -= 6.5; sg.colorFx = -20;
   const tok = sg.fxTok = (sg.fxTok || 0) + 1;            // a new hit restarts the flash (like Scratch restarting the script)
   for (let i = 0; i < 4; i++) after(2 + i, () => { if (sg.fxTok === tok) sg.colorFx = Math.min(0, sg.colorFx + 5); });
@@ -762,7 +763,7 @@ function bossHit() {                                    // the "hit" broadcast
 
 // ---------- damage to the cube ----------
 function updateDamage() {
-  const b = boss, c = b.cube; if (!c.alive) return;
+  const b = boss, c = b.cube; if (!c.alive || !b.sg.alive) return;   // once the Sun King is beaten, leftover attacks can no longer kill you
   const R = cubeRect();
   const safe = c.inRoom;                                  // inside the secret room: nothing can hurt you
   const hitFire = b.fires.some(F => fireTouchesCube(F));
@@ -783,7 +784,7 @@ function spawnParts(kind, x, y, n) {
   const b = boss;
   for (let i = 0; i < n; i++) {
     if (kind === "pc") b.ghostVar = rnd(2, 4); else b.ghost2Var = rnd(2, 4);
-    b.parts.push({kind, x, y, cost: rnd(2, 5), size: rnd(15, 25), xs: rnd(15, -15), ys: rnd(0, 15), ghost: kind === "pc" ? b.ghostVar : b.ghostVar, dir: 90});
+    b.parts.push({kind, x, y, cost: rnd(2, 5), size: rnd(15, 25), xs: rnd(15, -15), ys: rnd(0, 15), ghost: kind === "pc" ? b.ghostVar : b.ghost2Var, dir: 90});
   }
 }
 function updateParts() {
